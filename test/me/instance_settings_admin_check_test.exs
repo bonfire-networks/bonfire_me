@@ -70,6 +70,30 @@ defmodule Bonfire.Me.InstanceSettingsAdminCheckTest do
     assert Settings.get(@key, nil, :instance) == true
   end
 
+  test "`Settings.can_configure_instance?/2`: instance admins only, loading the admin flag when it isn't", %{
+    loaded_admin: loaded_admin,
+    unloaded_admin: unloaded_admin,
+    non_admin: non_admin
+  } do
+    assert Settings.can_configure_instance?(loaded_admin)
+    # the reason it exists: an admin reached through the current user arrives without the flag
+    assert Settings.can_configure_instance?(unloaded_admin)
+    refute Settings.can_configure_instance?(non_admin)
+    refute Settings.can_configure_instance?(nil)
+
+    # `check_scope/2`'s way: no loading, so an unloaded flag is an error in tests
+    assert_raise RuntimeError, ~r/preload instance_admin/, fn ->
+      Settings.can_configure_instance?(unloaded_admin, preload_admin: false)
+    end
+  end
+
+  test "a user can be given in place of options, as some callers do", %{
+    unloaded_non_admin: unloaded_non_admin
+  } do
+    # eg. `Bonfire.Files.EmojiUploader.archive_emoji/3` passes the user (or a scope) as the options: this raised when `put/3` read `opts[:replace]` from a struct
+    assert {:ok, _} = Settings.put([__MODULE__, :own_probe], true, unloaded_non_admin)
+  end
+
   test "a setting of the user's own doesn't look at the admin flag", %{
     unloaded_non_admin: unloaded_non_admin
   } do
