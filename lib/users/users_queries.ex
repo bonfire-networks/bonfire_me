@@ -360,7 +360,7 @@ defmodule Bonfire.Me.Users.Queries do
   end
 
   def user_proloads(query, :shared_user) do
-    if module = maybe_module(Bonfire.Me.SharedUsers) do
+    if maybe_module(Bonfire.Me.SharedUsers) do
       proload(query, [
         :shared_user
       ])

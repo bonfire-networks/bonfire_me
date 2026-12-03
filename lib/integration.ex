@@ -64,25 +64,25 @@ defmodule Bonfire.Me.Integration do
         indexing_format_creator(creator)
 
       %{
-        creator_id: creator_id,
+        creator_id: _creator_id,
         activity: %{
-          subject: %{profile: %{id: id} = _profile, character: _} = subject
+          subject: %{profile: %{id: _id} = _profile, character: _} = subject
         }
       } ->
         indexing_format_creator(subject)
 
       %{
-        created: %{creator_id: creator_id},
+        created: %{creator_id: _creator_id},
         activity: %{
-          subject: %{profile: %{id: id} = _profile, character: _} = subject
+          subject: %{profile: %{id: _id} = _profile, character: _} = subject
         }
       } ->
         indexing_format_creator(subject)
 
       %{
         activity: %{
-          created: %{creator_id: creator_id},
-          subject: %{profile: %{id: id} = _profile, character: _} = subject
+          created: %{creator_id: _creator_id},
+          subject: %{profile: %{id: _id} = _profile, character: _} = subject
         }
       } ->
         indexing_format_creator(subject)
@@ -98,12 +98,11 @@ defmodule Bonfire.Me.Integration do
       %{
         activity: %{created: %{creator_id: creator_id}}
       } ->
-        creator =
-          indexing_format_creator(Bonfire.Me.Users.by_id(creator_id))
+        indexing_format_creator(Bonfire.Me.Users.by_id(creator_id))
 
       %{
         activity: %{
-          subject: %{profile: %{id: _} = profile, character: _} = subject
+          subject: %{profile: %{id: _}, character: _} = subject
         }
         # The indexer is written in terms of the inserted object, so changesets need fake inserting
       } ->

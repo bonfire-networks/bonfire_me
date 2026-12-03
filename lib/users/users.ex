@@ -7,7 +7,7 @@ defmodule Bonfire.Me.Users do
   use Bonfire.Common.Utils
   alias Bonfire.Me.Integration
   import Integration
-  import Ecto.Query, only: [limit: 2, select: 2]
+  import Ecto.Query, only: [limit: 2]
   import Bonfire.Boundaries.Queries
   # alias ActivityPub.Actor
   alias Bonfire.Data.Identity.Account
@@ -19,7 +19,6 @@ defmodule Bonfire.Me.Users do
   alias Bonfire.Me.Accounts
 
   alias Bonfire.Boundaries.Circles
-  alias Bonfire.Federate.ActivityPub.AdapterUtils
   alias Bonfire.Common.Utils
   alias Ecto.Changeset
   alias Needle.Changesets

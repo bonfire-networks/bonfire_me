@@ -75,12 +75,24 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
 
       @desc "How many posts the user created"
       field :statuses_count, :integer do
-        resolve(&Bonfire.Posts.API.StatusCountsDataloader.statuses_count/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Posts.API.StatusCountsDataloader, :statuses_count, [
+            parent,
+            args,
+            info
+          ])
+        end)
       end
 
       @desc "When the user last posted, nil if never (the date of their newest post)"
       field :last_post_at, :datetime do
-        resolve(&Bonfire.Posts.API.StatusCountsDataloader.last_post_at/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Posts.API.StatusCountsDataloader, :last_post_at, [
+            parent,
+            args,
+            info
+          ])
+        end)
       end
 
       @desc "False when the user opted out of discovery (the `undiscoverable` setting), readable by anyone who can see the user, as in Mastodon"
@@ -507,7 +519,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
       {:ok, Bonfire.Common.URIs.canonical_url(character, preload_if_needed: false)}
     end
 
-    defp list_users(_, filters, info) do
+    defp list_users(_, _filters, info) do
       # TODO: pagination
       # Bonfire.Me.Users.list_paginated(
       #    current_user: current_user,

@@ -144,11 +144,15 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     defp maybe_upload_image(_user, "", _type), do: {:ok, nil}
 
     defp maybe_upload_image(user, %Plug.Upload{} = upload, :icon) do
-      Bonfire.Files.IconUploader.upload(user, upload, %{})
+      maybe_apply(Bonfire.Files.IconUploader, :upload, [user, upload, %{}],
+        fallback_return: {:error, :not_found}
+      )
     end
 
     defp maybe_upload_image(user, %Plug.Upload{} = upload, :image) do
-      Bonfire.Files.BannerUploader.upload(user, upload, %{})
+      maybe_apply(Bonfire.Files.BannerUploader, :upload, [user, upload, %{}],
+        fallback_return: {:error, :not_found}
+      )
     end
 
     defp maybe_put_media_id(map, _key, nil), do: map
@@ -179,10 +183,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
 
         variables = %{"id" => target_id}
 
-        case query &&
-               Absinthe.run(query, Bonfire.API.GraphQL.Schema,
+        schema = maybe_module(Bonfire.API.GraphQL.Schema)
+
+        case query && schema &&
+               Absinthe.run(query, schema,
                  variables: variables,
-                 context: Bonfire.API.GraphQL.Schema.context(%{current_user: current_user})
+                 context: schema.context(%{current_user: current_user})
                ) do
           nil ->
             RestAdapter.error_fn({:error, :not_found}, conn)

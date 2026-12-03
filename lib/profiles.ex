@@ -14,7 +14,6 @@ defmodule Bonfire.Me.Profiles do
   use Bonfire.Common.E
   use Bonfire.Common.Config
   import Untangle
-  alias Bonfire.Common.Types
   alias Bonfire.Data.Social.Profile
   alias Ecto.Changeset
   # import Untangle
@@ -129,8 +128,21 @@ defmodule Bonfire.Me.Profiles do
   defp indexing_object_format_fields(obj) do
     obj = repo().maybe_preload(obj, [:icon, :image])
 
-    icon = Bonfire.Files.IconUploader.remote_url(e(obj, :icon, nil))
-    image = Bonfire.Files.ImageUploader.remote_url(e(obj, :image, nil))
+    # icon =
+    #   Bonfire.Common.Utils.maybe_apply(
+    #     Bonfire.Files.IconUploader,
+    #     :remote_url,
+    #     [e(obj, :icon, nil)],
+    #     fallback_return: nil
+    #   )
+    #
+    # image =
+    #   Bonfire.Common.Utils.maybe_apply(
+    #     Bonfire.Files.ImageUploader,
+    #     :remote_url,
+    #     [e(obj, :image, nil)],
+    #     fallback_return: nil
+    #   )
 
     %{
       # "index_type" => Types.module_to_str(Profile), # no need as can be inferred later by `Enums.maybe_to_structs/1`
