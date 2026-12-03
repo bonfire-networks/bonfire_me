@@ -70,11 +70,12 @@ defmodule Bonfire.Me.InstanceSettingsAdminCheckTest do
     assert Settings.get(@key, nil, :instance) == true
   end
 
-  test "`Settings.can_configure_instance?/2`: instance admins only, loading the admin flag when it isn't", %{
-    loaded_admin: loaded_admin,
-    unloaded_admin: unloaded_admin,
-    non_admin: non_admin
-  } do
+  test "`Settings.can_configure_instance?/2`: instance admins only, loading the admin flag when it isn't",
+       %{
+         loaded_admin: loaded_admin,
+         unloaded_admin: unloaded_admin,
+         non_admin: non_admin
+       } do
     assert Settings.can_configure_instance?(loaded_admin)
     # the reason it exists: an admin reached through the current user arrives without the flag
     assert Settings.can_configure_instance?(unloaded_admin)
