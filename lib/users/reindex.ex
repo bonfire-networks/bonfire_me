@@ -46,11 +46,13 @@ defmodule Bonfire.Me.Users.Reindex do
   # routing logic isn't duplicated from `maybe_index_user/1`.
   @impl DataMigration
   def migrate(users) do
-    users
-    |> Bonfire.Common.Repo.maybe_preload(:settings)
-    |> Enum.group_by(&Bonfire.Me.Users.search_index_for/1)
-    |> Enum.each(fn {index, group} ->
-      Bonfire.Search.Indexer.maybe_index_object(group, index)
-    end)
+    if indexer = Bonfire.Common.Extend.maybe_module(Bonfire.Search.Indexer) do
+      users
+      |> Bonfire.Common.Repo.maybe_preload(:settings)
+      |> Enum.group_by(&Bonfire.Me.Users.search_index_for/1)
+      |> Enum.each(fn {index, group} ->
+        indexer.maybe_index_object(group, index)
+      end)
+    end
   end
 end

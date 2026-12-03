@@ -38,7 +38,10 @@ defmodule Bonfire.Me.Users.UndiscoverableRefusedWriteTest do
 
     assert {:error, message} =
              Settings.set(
-               %{Users => %{undiscoverable: true}, bonfire_common: %{refused_write_probe: %{mode: "loud"}}},
+               %{
+                 Users => %{undiscoverable: true},
+                 bonfire_common: %{refused_write_probe: %{mode: "loud"}}
+               },
                current_user: user
              )
 

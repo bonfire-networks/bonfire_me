@@ -9,8 +9,13 @@ defmodule Bonfire.Me.API.FollowCountsDataloader do
   def data, do: Dataloader.KV.new(&fetch/2)
 
   @doc "Batch fetch: each id to `%{object_count: followers, subject_count: following}`."
-  def fetch(:counts, ids),
-    do: ids |> MapSet.to_list() |> Bonfire.Social.Graph.Follows.follow_counts_many()
+  def fetch(:counts, ids) do
+    ids = MapSet.to_list(ids)
+
+    if follows = Bonfire.Common.Extend.maybe_module(Bonfire.Social.Graph.Follows),
+      do: follows.follow_counts_many(ids),
+      else: Map.new(ids, &{&1, nil})
+  end
 
   def fetch(_batch, ids) do
     Map.new(MapSet.to_list(ids), &{&1, nil})

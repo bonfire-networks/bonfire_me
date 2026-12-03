@@ -62,11 +62,15 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
 
       # User stats for Mastodon API compatibility
       field :followers_count, :integer do
-        resolve(&Bonfire.Social.Graph.API.GraphQL.followers_count/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :followers_count, [parent, args, info])
+        end)
       end
 
       field :following_count, :integer do
-        resolve(&Bonfire.Social.Graph.API.GraphQL.following_count/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :following_count, [parent, args, info])
+        end)
       end
 
       @desc "How many posts the user created"
@@ -86,22 +90,36 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
 
       field :relationship, :relationship do
         arg(:with, non_null(:id))
-        resolve(&Bonfire.Social.Graph.API.GraphQL.relationship/3)
+
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :relationship, [parent, args, info])
+        end)
       end
 
       field :groups, :categories_page do
         arg(:type, :string)
         arg(:limit, :integer)
         arg(:after, :string)
-        resolve(&Bonfire.Classify.GraphQL.CategoryResolver.user_groups/3)
+
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Classify.GraphQL.CategoryResolver, :user_groups, [
+            parent,
+            args,
+            info
+          ])
+        end)
       end
 
       connection field :followers, node_type: :user do
-        resolve(&Bonfire.Social.Graph.API.GraphQL.followers/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :followers, [parent, args, info])
+        end)
       end
 
       connection field :following, node_type: :user do
-        resolve(&Bonfire.Social.Graph.API.GraphQL.following/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :following, [parent, args, info])
+        end)
       end
     end
 
@@ -130,7 +148,10 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
       @desc "For each id: up to 10 people the current user follows who follow that account (Mastodon's familiar followers)"
       field :familiar_followers, list_of(:familiar_followers) do
         arg(:ids, non_null(list_of(non_null(:id))))
-        resolve(&Bonfire.Social.Graph.API.GraphQL.familiar_followers/3)
+
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :familiar_followers, [parent, args, info])
+        end)
       end
 
       @desc "Profiles the instance suggests following (the curated circle), without the current user and the profiles they already follow"
@@ -141,7 +162,13 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
 
       @desc "Follow requests waiting for the current user, for Mastodon's `source.follow_requests_count`"
       field :follow_requests_count, :integer do
-        resolve(&Bonfire.Social.Graph.API.GraphQL.follow_requests_count/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :follow_requests_count, [
+            parent,
+            args,
+            info
+          ])
+        end)
       end
 
       field(:users, list_of(:user)) do
@@ -175,11 +202,19 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
       end
 
       connection field :follow_requests, node_type: :user do
-        resolve(&Bonfire.Social.Graph.API.GraphQL.follow_requests/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :follow_requests, [parent, args, info])
+        end)
       end
 
       connection field :follow_requests_outgoing, node_type: :user do
-        resolve(&Bonfire.Social.Graph.API.GraphQL.follow_requests_outgoing/3)
+        resolve(fn parent, args, info ->
+          maybe_apply(Bonfire.Social.Graph.API.GraphQL, :follow_requests_outgoing, [
+            parent,
+            args,
+            info
+          ])
+        end)
       end
 
       field :like_activities, list_of(:activity) do
@@ -582,9 +617,12 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
         )
 
       followed_ids =
-        if current_user,
-          do: Bonfire.Social.Graph.Follows.followed_ids(current_user, candidates),
-          else: []
+        with true <- not is_nil(current_user),
+             follows when not is_nil(follows) <- maybe_module(Bonfire.Social.Graph.Follows) do
+          follows.followed_ids(current_user, candidates)
+        else
+          _ -> []
+        end
 
       {:ok,
        candidates

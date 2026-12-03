@@ -973,7 +973,14 @@ defmodule Bonfire.Me.Users do
     |> repo().update()
     |> debug("updatted")
     ~> after_mutation(user)
-    ~> Bonfire.Federate.ActivityPub.Adapter.local_actor_updated(extra != :remote)
+    ~> then(fn updated ->
+      maybe_apply(
+        Bonfire.Federate.ActivityPub.Adapter,
+        :local_actor_updated,
+        [updated, extra != :remote],
+        fallback_return: {:ok, updated}
+      )
+    end)
   end
 
   ## Delete

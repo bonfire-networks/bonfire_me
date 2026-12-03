@@ -175,14 +175,18 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
     defp handle_follow_action(conn, target_id, action, notify \\ nil) do
       RestAdapter.with_current_user(conn, fn current_user ->
         # the same documents `Follows.nomad/4` runs through GraphQL
-        query = Bonfire.Social.Graph.Follows.graphql_document(action)
+        query = maybe_apply(Follows, :graphql_document, [action], fallback_return: nil)
 
         variables = %{"id" => target_id}
 
-        case Absinthe.run(query, Bonfire.API.GraphQL.Schema,
-               variables: variables,
-               context: Bonfire.API.GraphQL.Schema.context(%{current_user: current_user})
-             ) do
+        case query &&
+               Absinthe.run(query, Bonfire.API.GraphQL.Schema,
+                 variables: variables,
+                 context: Bonfire.API.GraphQL.Schema.context(%{current_user: current_user})
+               ) do
+          nil ->
+            RestAdapter.error_fn({:error, :not_found}, conn)
+
           {:ok, %{errors: errors}} ->
             RestAdapter.error_fn(errors, conn)
 
@@ -306,8 +310,15 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
       RestAdapter.with_current_user(conn, fn current_user ->
         result =
           case action do
-            :authorize -> Follows.accept_from(account_id, current_user: current_user)
-            :reject -> Follows.reject(account_id, current_user, [])
+            :authorize ->
+              maybe_apply(Follows, :accept_from, [account_id, [current_user: current_user]],
+                fallback_return: {:error, :not_found}
+              )
+
+            :reject ->
+              maybe_apply(Follows, :reject, [account_id, current_user, []],
+                fallback_return: {:error, :not_found}
+              )
           end
 
         case result do

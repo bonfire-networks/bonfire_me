@@ -124,6 +124,8 @@ defmodule Bonfire.Me.Profiles do
   def indexing_object_format(%{name: _} = obj), do: indexing_object_format_fields(obj)
   def indexing_object_format(%{summary: _} = obj), do: indexing_object_format_fields(obj)
 
+  def indexing_object_format(_), do: nil
+
   defp indexing_object_format_fields(obj) do
     obj = repo().maybe_preload(obj, [:icon, :image])
 
@@ -142,8 +144,6 @@ defmodule Bonfire.Me.Profiles do
       # "image" => %{"url" => image}
     }
   end
-
-  def indexing_object_format(_), do: nil
 
   @doc """
   Temporary function:

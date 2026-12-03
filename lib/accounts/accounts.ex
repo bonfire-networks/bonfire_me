@@ -791,18 +791,18 @@ defmodule Bonfire.Me.Accounts do
     end
   end
 
-  # unlike `confirm_email(%Account{})`, this keeps the token for its grace period (see `Email.redeem/1`)
-  defp redeem_email(%Account{} = account) do
-    with {:ok, email} <- repo().update(Email.redeem(e(account, :email, nil))),
-         do: {:ok, %{account | email: email}}
-  end
-
   defp ce(account, opts) do
     if opts[:confirm_action] do
       confirm_email(account)
     else
       error(account, "Could not find an email address to confirm")
     end
+  end
+
+  # unlike `confirm_email(%Account{})`, this keeps the token for its grace period (see `Email.redeem/1`)
+  defp redeem_email(%Account{} = account) do
+    with {:ok, email} <- repo().update(Email.redeem(e(account, :email, nil))),
+         do: {:ok, %{account | email: email}}
   end
 
   defp maybe_send_confirm_email(%Account{} = account, opts) do
