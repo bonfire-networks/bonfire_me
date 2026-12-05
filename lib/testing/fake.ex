@@ -95,6 +95,29 @@ defmodule Bonfire.Me.Fake do
     user
   end
 
+  @doc "Gives `user` a custom instance role: a new circle granted only `verbs` (one or a list) on the instance permission list, as an admin creates one. Returns `user`."
+  def instance_role!(user, verbs) do
+    verbs = List.wrap(verbs)
+
+    {:ok, circle} = Bonfire.Boundaries.Circles.create(fake_user!(), "role #{Enum.join(verbs, " ")}")
+
+    {:ok, _} =
+      Bonfire.Boundaries.Circles.add_to_circles(user, circle, skip_boundary_check: true)
+
+    for verb <- verbs do
+      {:ok, _} =
+        Bonfire.Boundaries.Grants.grant(
+          circle.id,
+          Bonfire.Boundaries.Scaffold.Instance.instance_acl(),
+          verb,
+          true,
+          skip_boundary_check: true
+        )
+    end
+
+    user
+  end
+
   @doc """
   Clears all cached values that can cause issues in tests.
   Call this in your test setup or teardown.

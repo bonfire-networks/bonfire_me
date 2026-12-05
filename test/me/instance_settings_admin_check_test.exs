@@ -1,5 +1,5 @@
 defmodule Bonfire.Me.InstanceSettingsAdminCheckTest do
-  @moduledoc "Only an instance admin changes instance settings. The check reads the admin flag on the acting user's account: an admin whose flag wasn't loaded with their account is an error in tests (so the caller can preload it), never a silent refusal. Settings in other scopes don't look at the flag."
+  @moduledoc "Only an instance admin, or a user whose role holds `:configure` on the instance permission list, changes instance settings. The check reads the admin flag on the acting user's account: an admin whose flag wasn't loaded with their account is an error in tests (so the caller can preload it), never a silent refusal. Settings in other scopes don't look at the flag."
   # instance-scope settings are mirrored into the global Application env, which the sandbox doesn't roll back
   use Bonfire.Me.DataCase, async: false
   @moduletag :backend
@@ -70,7 +70,7 @@ defmodule Bonfire.Me.InstanceSettingsAdminCheckTest do
     assert Settings.get(@key, nil, :instance) == true
   end
 
-  test "`Settings.can_configure_instance?/2`: instance admins only, loading the admin flag when it isn't",
+  test "`Settings.can_configure_instance?/1`: instance admins only, loading the admin flag when it isn't",
        %{
          loaded_admin: loaded_admin,
          unloaded_admin: unloaded_admin,
@@ -81,11 +81,6 @@ defmodule Bonfire.Me.InstanceSettingsAdminCheckTest do
     assert Settings.can_configure_instance?(unloaded_admin)
     refute Settings.can_configure_instance?(non_admin)
     refute Settings.can_configure_instance?(nil)
-
-    # `check_scope/2`'s way: no loading, so an unloaded flag is an error in tests
-    assert_raise RuntimeError, ~r/preload instance_admin/, fn ->
-      Settings.can_configure_instance?(unloaded_admin, preload_admin: false)
-    end
   end
 
   test "a user can be given in place of options, as some callers do", %{
@@ -99,5 +94,53 @@ defmodule Bonfire.Me.InstanceSettingsAdminCheckTest do
     unloaded_non_admin: unloaded_non_admin
   } do
     assert {:ok, _} = Settings.put(@key, true, scope: :user, current_user: unloaded_non_admin)
+  end
+
+  # a user in a circle granted `verb` on the instance permission list, as a custom instance role is (`team-docs/plans/instance-settings-access-stage-1.md`)
+  defp with_instance_verb(verb) do
+    account = Fake.fake_account!()
+    user = Fake.instance_role!(Fake.fake_user!(account), verb)
+
+    with_account(user, account, true)
+  end
+
+  test "a custom role holding :configure changes an instance setting, another role doesn't", %{
+    non_admin: non_admin
+  } do
+    configurer = with_instance_verb(:configure)
+    mediator = with_instance_verb(:mediate)
+
+    assert Settings.can_configure_instance?(configurer)
+    refute Settings.can_configure_instance?(mediator)
+    refute Settings.can_configure_instance?(non_admin)
+
+    assert {:ok, _} = Settings.put(@key, true, scope: :instance, current_user: configurer)
+    assert Settings.get(@key, nil, :instance) == true
+
+    for user <- [mediator, non_admin] do
+      assert_raise Bonfire.Fail, fn ->
+        Settings.put(@key, false, scope: :instance, current_user: user)
+      end
+    end
+
+    assert Settings.get(@key, nil, :instance) == true
+  end
+
+  # the client may send a scope, but only as a selector: a map (`%{"id" => ...}`) is never a scope (`Settings.resolve_scope/2`), so it can't reach another user's settings
+  test "a map scope sent by a client changes nobody's settings", %{
+    non_admin: non_admin,
+    loaded_admin: other
+  } do
+    key = [__MODULE__, :map_scope_probe]
+
+    assert_raise Bonfire.Fail, fn ->
+      Settings.put(key, "changed", scope: %{"id" => other.id}, current_user: non_admin)
+    end
+
+    # read back from the database, not the user struct the test holds
+    assert Settings.get(key, nil, current_user: Bonfire.Me.Users.get_current(other.id)) == nil
+
+    assert {:ok, _} = Settings.put(key, "mine", current_user: non_admin, scope: :user),
+           "control: my own settings take a change"
   end
 end
