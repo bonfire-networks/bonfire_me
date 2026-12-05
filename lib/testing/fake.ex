@@ -99,7 +99,8 @@ defmodule Bonfire.Me.Fake do
   def instance_role!(user, verbs) do
     verbs = List.wrap(verbs)
 
-    {:ok, circle} = Bonfire.Boundaries.Circles.create(fake_user!(), "role #{Enum.join(verbs, " ")}")
+    {:ok, circle} =
+      Bonfire.Boundaries.Circles.create(fake_user!(), "role #{Enum.join(verbs, " ")}")
 
     {:ok, _} =
       Bonfire.Boundaries.Circles.add_to_circles(user, circle, skip_boundary_check: true)
