@@ -764,13 +764,15 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
 
       if module = maybe_module(Bonfire.Me.SharedUsers, user) do
         if user do
-          with %{} = _shared_user <-
+          # the field is a `:string`, so the shared user itself isn't returned
+          with {:ok, _shared_user} <-
                  module.add_account(
                    user,
                    username,
-                   Enums.stringify_keys(args, true)
+                   Enums.stringify_keys(args, true),
+                   current_user: user
                  ) do
-            :ok
+            {:ok, "ok"}
           end
         else
           {:error, "Not authenticated"}
@@ -787,7 +789,7 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
         if user do
           with {:ok, _shared_user} <-
                  module.remove_user(user, username, current_user: user) do
-            :ok
+            {:ok, "ok"}
           end
         else
           {:error, "Not authenticated"}

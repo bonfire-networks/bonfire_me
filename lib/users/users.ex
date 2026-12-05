@@ -236,7 +236,7 @@ defmodule Bonfire.Me.Users do
     |> check_active!()
   end
 
-  defp do_by_account(account_id, opts \\ []),
+  defp do_by_account(account_id, opts),
     do: Queries.by_account(account_id, opts) |> repo().many()
 
   def ids_by_account(account_id, opts \\ []),

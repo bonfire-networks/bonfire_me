@@ -47,16 +47,17 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
     def add_accounts(
           shared_user_or_username,
           emails_or_usernames,
-          params \\ %{}
+          params \\ %{},
+          opts \\ []
         )
 
-    def add_accounts(shared_user_or_username, emails_or_usernames, params)
+    def add_accounts(shared_user_or_username, emails_or_usernames, params, opts)
         when is_binary(emails_or_usernames) do
       String.split(emails_or_usernames, ",")
-      |> add_accounts(shared_user_or_username, ..., params)
+      |> add_accounts(shared_user_or_username, ..., params, opts)
     end
 
-    def add_accounts(shared_user_or_username, emails_or_usernames, params)
+    def add_accounts(shared_user_or_username, emails_or_usernames, params, opts)
         when is_list(emails_or_usernames) do
       shared_user_or_username =
         if is_struct(shared_user_or_username),
@@ -65,7 +66,7 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
 
       Enum.map(
         emails_or_usernames,
-        &add_account(shared_user_or_username, &1, params)
+        &add_account(shared_user_or_username, &1, params, opts)
       )
       |> Enum.split_with(&match?({:ok, _}, &1))
       # all adds target the same shared user, so surface the first error if any, otherwise return that shared user
@@ -100,17 +101,48 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
 
     defp do_add_account_to(%User{} = user_to_share, username, params, opts)
          when is_binary(username) do
-      # pass `opts` so `init_shared_user` can record the acting user as the creator/first co-manager
-      case init_shared_user(user_to_share, params, opts) do
-        %SharedUser{} = shared_user ->
-          if authorized_to_manage?(user_to_share, Utils.current_account(opts)) do
-            add_resolved_user(shared_user, username)
-          else
-            error(username, l("You are not authorized to manage this shared user."))
-          end
+      # check permission BEFORE `init_shared_user`, so a refused add never turns the user into a shared one
+      if authorized_to_add?(user_to_share, Utils.current_account_or_id(opts), opts) do
+        # look the username up BEFORE `init_shared_user` too, so an unknown username never turns the user into a shared one
+        case resolve_user_to_add(username) do
+          {:ok, user_to_add} ->
+            # pass `opts` so `init_shared_user` can record the acting user as the creator/first co-manager
+            case init_shared_user(user_to_share, params, opts) do
+              %SharedUser{} = shared_user when is_nil(user_to_add) ->
+                {:ok, shared_user}
 
-        other ->
-          error(other, "Could not turn this user identity into a shared user")
+              %SharedUser{} = shared_user ->
+                do_add_account(shared_user, user_to_add)
+
+              other ->
+                error(other, "Could not turn this user identity into a shared user")
+            end
+
+          error ->
+            error
+        end
+      else
+        error(username, l("You are not authorized to manage this shared user."))
+      end
+    end
+
+    # An already-shared user is managed by its linked accounts. A user that is not shared yet has no linked accounts, so the account that owns it (its `accounted` link) is the one allowed to make it shared.
+    defp authorized_to_add?(user, acting, opts) do
+      user = repo().maybe_preload(user, [:shared_user, :accounted], force: true)
+
+      if e(user, :shared_user, nil) do
+        authorized_to_manage?(user, acting, opts)
+      else
+        case {acting, Bonfire.Common.Enums.id(acting)} do
+          {nil, _} ->
+            skip_check?(opts)
+
+          {_, acting_id} when is_binary(acting_id) ->
+            acting_id == e(user, :accounted, :account_id, nil)
+
+          _ ->
+            false
+        end
       end
     end
 
@@ -121,16 +153,17 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
     defp remote?(user), do: Bonfire.Me.Integration.is_local?(user) == false
 
     # Co-managers are invited by username, which identifies exactly one user. An email identifies an account that can own several users, so inviting by email would leak (and grant a display identity to) the account's other personas; hence username only.
-    defp add_resolved_user(shared_user, username) do
+    # `{:ok, nil}` when no username was given (the user is only made shared), `{:ok, user}` for a local user, else an error
+    defp resolve_user_to_add(username) do
       case username |> String.trim() |> String.trim("@") do
         "" ->
           info("No user to add was specified")
-          {:ok, shared_user}
+          {:ok, nil}
 
         username ->
           case Users.local_by_id_or_username(username) do
             %User{} = user ->
-              do_add_account(shared_user, user)
+              {:ok, user}
 
             _ ->
               error(
@@ -172,7 +205,9 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
       shared = repo().maybe_preload(shared, :shared_user, force: true)
 
       with %SharedUser{} = shared_user <- e(shared, :shared_user, nil) || :not_shared,
-           true <- authorized_to_manage?(shared, Utils.current_account(opts)) || :unauthorized,
+           true <-
+             authorized_to_manage?(shared, Utils.current_account_or_id(opts), opts) ||
+               :unauthorized,
            # a shared user must always keep at least one account managing it
            true <- length(list_accounts(shared)) > 1 || :last_one do
         do_remove_account(shared_user, account_id)
@@ -222,18 +257,24 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
       end
     end
 
-    # Any account already linked to the shared user may manage it. A nil acting account (a trusted/internal caller that didn't pass `current_account:`) is allowed, so existing callers keep working.
-    defp authorized_to_manage?(_user, nil), do: true
+    # Any account already linked to the shared user may manage it. A nil acting account is denied, unless the caller explicitly opts out of the check with `skip_boundary_check: true` (a trusted/internal caller). Otherwise the acting account (a struct or just an id) is compared by id.
+    defp authorized_to_manage?(_user, nil, opts), do: skip_check?(opts)
 
-    defp authorized_to_manage?(user, %Account{} = acting) do
-      Enum.any?(list_accounts(user), &(&1.id == acting.id))
+    defp authorized_to_manage?(user, acting, _opts) do
+      case Bonfire.Common.Enums.id(acting) do
+        acting_id when is_binary(acting_id) ->
+          Enum.any?(list_accounts(user), &(&1.id == acting_id))
+
+        _ ->
+          false
+      end
     end
-
-    defp authorized_to_manage?(_user, _), do: false
 
     # The link is a single row in the join table, so add/remove it directly rather than syncing the whole many-to-many set (no full-set preload, no `on_replace`). `on_conflict: :nothing` (backed by the unique index) makes add idempotent.
     defp do_add_account(%{shared_user: %SharedUser{} = shared_user} = _user, addable),
       do: do_add_account(shared_user, addable)
+
+    defp skip_check?(opts), do: !!Bonfire.Boundaries.Queries.skip_boundary_check?(opts)
 
     # an invited (or creating) user: record both its account (for account-level access) and the user itself (the display identity)
     defp do_add_account(%SharedUser{} = shared_user, %User{} = user) do
@@ -346,9 +387,10 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
     defp normalise_params(params) when is_map(params), do: e(params, "shared_user", params)
     defp normalise_params(_), do: %{}
 
-    defp user_preloads do
-      [:shared_user, :character, profile: [:icon]]
-    end
+    # TODO: unused, `user_preload_query/1` builds the preloads through `Users.Queries.user_proloads` instead
+    # defp user_preloads do
+    #   [:shared_user, :character, profile: [:icon]]
+    # end
 
     defp user_preload_query(opts) do
       from(u in User)
@@ -384,15 +426,21 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
           repo().maybe_preload(account, preload_spec, opts)
         end)
         |> case do
-          {:ok, preloaded} -> preloaded
-          other -> error(other, "could not preload the account's users") && account
+          {:ok, preloaded} ->
+            preloaded
+
+          other ->
+            error(other, "could not preload the account's users")
+            account
         end
       else
         repo().maybe_preload(account, preload_spec, opts)
       end
     end
 
-    def by_account(%Account{} = account, opts \\ []) do
+    def by_account(account, opts \\ [])
+
+    def by_account(%Account{} = account, opts) do
       preload_spec =
         [
           users: user_preload_query(opts),

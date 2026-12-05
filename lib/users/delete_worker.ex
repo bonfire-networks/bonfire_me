@@ -35,10 +35,10 @@ defmodule Bonfire.Me.DeleteWorker do
     |> repo().all()
   end
 
-  defp enqueue(spec, worker_args \\ []),
+  defp enqueue(spec, worker_args),
     do: Bonfire.Common.TestInstanceRepo.oban_insert(job(spec, worker_args))
 
-  defp job(spec, worker_args \\ []), do: new(worker_args, spec)
+  defp job(spec, worker_args), do: new(worker_args, spec)
 
   def perform(%{args: %{"ids" => ids}}) do
     delete_now(ids)

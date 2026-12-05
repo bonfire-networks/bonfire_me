@@ -20,15 +20,23 @@ defmodule Bonfire.Me.SharedUsersTest do
       account_c = Fake.fake_account!()
       user_c = Fake.fake_user!(account_c)
 
-      assert {:ok, _} = SharedUsers.add_account(org, "@" <> user_b.character.username)
-      assert {:ok, _} = SharedUsers.add_account(org, "@" <> user_c.character.username)
+      assert {:ok, _} =
+               SharedUsers.add_account(org, "@" <> user_b.character.username, %{},
+                 current_user: org
+               )
+
+      assert {:ok, _} =
+               SharedUsers.add_account(org, "@" <> user_c.character.username, %{},
+                 current_user: org
+               )
 
       ids = SharedUsers.list_accounts(org) |> Enum.map(& &1.id)
       # both invited accounts are linked (i.e. the second add appended rather than replaced)
       assert account_b.id in ids
       assert account_c.id in ids
 
-      assert {:ok, _} = SharedUsers.remove_user(org, "@" <> user_c.character.username)
+      assert {:ok, _} =
+               SharedUsers.remove_user(org, "@" <> user_c.character.username, current_user: org)
 
       ids_after = SharedUsers.list_accounts(org) |> Enum.map(& &1.id)
       assert account_b.id in ids_after
@@ -84,6 +92,123 @@ defmodule Bonfire.Me.SharedUsersTest do
       assert {:ok, _} =
                SharedUsers.remove_user(org, "@" <> another.character.username,
                  current_user: another
+               )
+    end
+
+    test "with no acting account, add and remove are refused unless the check is explicitly skipped" do
+      account = Fake.fake_account!()
+      org = Fake.fake_user!(account)
+      member = Fake.fake_user!()
+      other = Fake.fake_user!()
+
+      # control: an explicit skip is allowed
+      assert {:ok, _} =
+               SharedUsers.add_account(org, "@" <> member.character.username, %{},
+                 skip_boundary_check: true
+               )
+
+      assert {:ok, _} =
+               SharedUsers.add_account(org, "@" <> other.character.username, %{},
+                 skip_boundary_check: true
+               )
+
+      # no acting account and no skip: refused
+      assert {:error, _} = SharedUsers.add_account(org, "@" <> member.character.username)
+      assert {:error, _} = SharedUsers.add_accounts(org, "@" <> member.character.username)
+      assert {:error, _} = SharedUsers.remove_user(org, "@" <> member.character.username)
+
+      assert {:error, _} =
+               SharedUsers.remove_account(org, e(member, :accounted, :account_id, nil))
+
+      # and with the skip, removal is allowed
+      assert {:ok, _} =
+               SharedUsers.remove_user(org, "@" <> other.character.username,
+                 skip_boundary_check: true
+               )
+    end
+
+    test "a refused add leaves a not-yet-shared user unshared, while its owning account can share it" do
+      owner = Fake.fake_account!()
+      org = Fake.fake_user!(owner)
+      outsider = Fake.fake_account!()
+      another = Fake.fake_user!(outsider)
+
+      # the owning account can make it shared (positive first)
+      assert {:ok, _} =
+               SharedUsers.add_account(org, "@" <> another.character.username, %{},
+                 current_account: owner
+               )
+
+      assert e(repo().maybe_preload(org, :shared_user, force: true), :shared_user, nil)
+
+      # an outsider is refused and the user stays unshared
+      org2 = Fake.fake_user!(owner)
+      assert nil == e(repo().maybe_preload(org2, :shared_user, force: true), :shared_user, nil)
+
+      assert {:error, _} =
+               SharedUsers.add_account(org2, "@" <> another.character.username, %{},
+                 current_account: outsider
+               )
+
+      assert nil == e(repo().maybe_preload(org2, :shared_user, force: true), :shared_user, nil)
+    end
+
+    test "the acting account is recognised when passed as an id or as a user whose account is not loaded" do
+      creator = Fake.fake_account!()
+      org = Fake.fake_user!(creator)
+      creator_user = Fake.fake_user!(creator)
+      member_account = Fake.fake_account!()
+      member = Fake.fake_user!(member_account)
+      another_account = Fake.fake_account!()
+      another = Fake.fake_user!(another_account)
+
+      assert {:ok, _} =
+               SharedUsers.add_account(org, "@" <> member.character.username, %{},
+                 current_account: creator
+               )
+
+      outsider = Fake.fake_account!()
+      outsider_user = Fake.fake_user!(outsider)
+
+      # only the account id is known, as when the user was loaded without its account
+      unloaded = fn user, account -> %{user | accounted: %{account_id: account.id}} end
+
+      # controls (outsiders stay refused in the same forms)
+      assert {:error, _} =
+               SharedUsers.add_account(org, "@" <> another.character.username, %{},
+                 current_account: outsider.id
+               )
+
+      assert {:error, _} =
+               SharedUsers.add_account(org, "@" <> another.character.username, %{},
+                 current_user: unloaded.(outsider_user, outsider)
+               )
+
+      assert {:error, _} =
+               SharedUsers.remove_account(org, member_account.id, current_account: outsider.id)
+
+      assert {:error, _} =
+               SharedUsers.remove_account(org, member_account.id,
+                 current_user: unloaded.(outsider_user, outsider)
+               )
+
+      # a managing account passed as an id, or as a user without its account loaded, is allowed
+      assert {:ok, _} =
+               SharedUsers.add_account(org, "@" <> another.character.username, %{},
+                 current_account: creator.id
+               )
+
+      assert {:ok, _} =
+               SharedUsers.remove_account(org, another_account.id, current_account: creator.id)
+
+      assert {:ok, _} =
+               SharedUsers.add_account(org, "@" <> another.character.username, %{},
+                 current_user: unloaded.(creator_user, creator)
+               )
+
+      assert {:ok, _} =
+               SharedUsers.remove_account(org, another_account.id,
+                 current_user: unloaded.(creator_user, creator)
                )
     end
 

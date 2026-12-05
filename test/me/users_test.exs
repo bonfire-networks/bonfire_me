@@ -458,7 +458,11 @@ defmodule Bonfire.Me.UsersTest do
       org = Fake.fake_user!(account_a)
       account_b = Fake.fake_account!()
       user_b = Fake.fake_user!(account_b)
-      {:ok, _} = Bonfire.Me.SharedUsers.add_account(org, "@" <> user_b.character.username)
+
+      {:ok, _} =
+        Bonfire.Me.SharedUsers.add_account(org, "@" <> user_b.character.username, %{},
+          current_user: org
+        )
 
       assert %{id: id} = Users.get_in_account(org.id, account_b.id)
       assert id == org.id
