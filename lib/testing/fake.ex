@@ -53,7 +53,9 @@ defmodule Bonfire.Me.Fake do
 
         case Users.by_username!(custom_username) do
           %{} = user ->
+            # with its settings, as a newly made user has them (`Users.after_creation`)
             user
+            |> Bonfire.Common.Repo.maybe_preload(:settings)
             |> Characters.mark_as(:local)
             |> Map.put(:account, account)
 
