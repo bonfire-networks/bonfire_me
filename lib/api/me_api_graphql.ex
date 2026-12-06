@@ -100,6 +100,11 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
         resolve(&resolve_discoverable/3)
       end
 
+      @desc "False when search indexing is switched off for the user (the Search indexer's `modularity` setting), as Mastodon's `indexable`"
+      field :indexable, :boolean do
+        resolve(&resolve_indexable/3)
+      end
+
       field :relationship, :relationship do
         arg(:with, non_null(:id))
 
@@ -588,6 +593,30 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled and
           end)
       end
     end
+
+    # the same `:settings` batch as `resolve_discoverable/3`, so selecting both costs one query
+    defp resolve_indexable(%{settings: %Bonfire.Data.Identity.Settings{}} = user, _args, _info),
+      do: {:ok, indexable?(user)}
+
+    defp resolve_indexable(user, _args, %{context: %{loader: loader}}) do
+      case Bonfire.Common.Types.uid(user) do
+        nil ->
+          {:ok, true}
+
+        id ->
+          loader
+          |> Dataloader.load(:settings, :settings, id)
+          |> Helpers.on_load(fn loader ->
+            settings = Dataloader.get(loader, :settings, :settings, id)
+
+            {:ok,
+             indexable?(Map.put(user, :settings, settings || %Bonfire.Data.Identity.Settings{}))}
+          end)
+      end
+    end
+
+    defp indexable?(user),
+      do: Bonfire.Common.Extend.module_enabled?(Bonfire.Search.Indexer, user)
 
     # the same read as `Users.search_index_for/1`, on a user whose settings are loaded
     defp discoverable?(user),

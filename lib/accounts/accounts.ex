@@ -1403,8 +1403,9 @@ defmodule Bonfire.Me.Accounts do
       user_id: uid(user)
     }
 
+    # settings: callers keep the returned account as the user's, and settings reads need them loaded
     account
-    |> repo().preload(:instance_admin)
+    |> repo().preload([:instance_admin, :settings])
     |> Changesets.put_assoc(:instance_admin, instance_admin)
     |> repo().update()
   end

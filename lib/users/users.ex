@@ -318,17 +318,17 @@ defmodule Bonfire.Me.Users do
       String.contains?(id_or_username, "@") ->
         case String.split(id_or_username, "@") do
           [name, domain] when name != "" ->
-            if local_domain?(domain), do: from_ok(by_username(name)), else: nil
+            if local_domain?(domain), do: from_ok(by_username(name), on_error: nil), else: nil
 
           _ ->
             nil
         end
 
       Bonfire.Common.Types.is_ulid?(id_or_username) ->
-        from_ok(by_id(id_or_username))
+        from_ok(by_id(id_or_username), on_error: nil)
 
       true ->
-        from_ok(by_username(id_or_username))
+        from_ok(by_username(id_or_username), on_error: nil)
     end
   end
 
@@ -612,6 +612,8 @@ defmodule Bonfire.Me.Users do
         undiscoverable: clean_opts[:undiscoverable],
         unindexable: clean_opts[:unindexable]
       )
+      # settings: whatever is stored by now, so a later `Settings.put` updates that row rather than inserting another
+      |> repo().maybe_preload(:settings)
 
     # promote to a shared user (organisation) up front when requested, so it federates as `Organization` from its first federation; done before `after_mutation` so the returned struct carries the `:shared_user` mixin. Pass `clean_opts` so the creator (the acting user from the creation context) is recorded as the first co-manager.
     maybe_make_shared_user(user, clean_opts[:shared_user_label], clean_opts)
@@ -1107,6 +1109,7 @@ defmodule Bonfire.Me.Users do
     with {:ok, user} <- create(changeset(:create, %User{}, params, :remote), opts) do
       # debug(user)
       # |> add_acl("public")
+
       {:ok, user}
     end
   end
