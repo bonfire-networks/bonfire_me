@@ -502,7 +502,8 @@ defmodule Bonfire.Me.Users.Queries do
       # join: a in assoc(u, :accounted),
       join: c in assoc(u, :character),
       as: :character,
-      join: p in assoc(u, :profile),
+      # left: a user with no profile row is still a user
+      left_join: p in assoc(u, :profile),
       left_join: ic in assoc(p, :icon),
       left_join: ia in assoc(u, :instance_admin),
       #  TODO: in config

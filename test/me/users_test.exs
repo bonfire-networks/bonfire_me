@@ -201,6 +201,20 @@ defmodule Bonfire.Me.UsersTest do
     assert user.profile.summary == attrs.profile.summary
   end
 
+  test "a user with no profile row gets one when they save a profile name" do
+    user = Fake.fake_user!()
+
+    import Ecto.Query, only: [from: 2]
+    repo().delete_all(from(p in Bonfire.Data.Social.Profile, where: p.id == ^user.id))
+    user = repo().preload(user, :profile, force: true)
+    refute user.profile
+
+    # the same call the profile edit form makes
+    assert {:ok, _} = Users.update(user, %{"profile" => %{"name" => "New Name"}})
+
+    assert %{name: "New Name"} = repo().get(Bonfire.Data.Social.Profile, user.id)
+  end
+
   test "deletion works" do
     Oban.Testing.with_testing_mode(:inline, fn ->
       assert {:ok, account} = Accounts.signup(signup_form())
