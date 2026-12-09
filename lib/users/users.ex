@@ -347,7 +347,17 @@ defmodule Bonfire.Me.Users do
     existing_users_for_account = ids_by_account(account)
 
     if !opts[:skip_max_per_account] and
-         Config.get([Bonfire.Me.Users, :max_per_account], 6) <=
+         Config.declare_and_get(
+           [
+             category: :registration,
+             name: l("Maximum number of users per account"),
+             scopes: [:instance],
+             access: [read: :edit],
+             type: :integer
+           ],
+           [Bonfire.Me.Users, :max_per_account],
+           6
+         ) <=
            length(existing_users_for_account),
        do:
          throw(
@@ -814,7 +824,26 @@ defmodule Bonfire.Me.Users do
 
   # an instance setting, so read from config, where instance settings are mirrored
   defp show_moderators_to do
-    case Bonfire.Common.Config.get([__MODULE__, :show_moderators_to], nil)
+    case Config.declare_and_get(
+           [
+             category: :registration,
+             name: l("Who can see who moderates this instance?"),
+             description:
+               l(
+                 "Wherever moderators are listed: the homepage, About, widgets and apps. People can still message the moderators either way."
+               ),
+             scopes: [:instance],
+             access: [read: :edit],
+             type: {:enum, [:guests, :users, :nobody]},
+             labels: %{
+               guests: l("Everyone, including visitors"),
+               users: l("Signed-in people only"),
+               nobody: l("Nobody")
+             }
+           ],
+           [Bonfire.Me.Users, :show_moderators_to],
+           nil
+         )
          |> Bonfire.Common.Types.maybe_to_atom() do
       value when value in [:guests, :users, :nobody] ->
         value
@@ -1040,7 +1069,9 @@ defmodule Bonfire.Me.Users do
 
     # also preload `character.peered` so the federation act's `is_local?(current_user)` (this user
     # is passed as `current_user` below) classifies its locality without an on-demand (raising) preload
-    user = repo().maybe_preload(user, profile: [:icon, :image], character: [:peered])
+    # and `settings`, so the epic's modularity checks (`Extend.maybe_module/2`) read them from this user instead of refetching by id, which raises in test when none are stored
+    user =
+      repo().maybe_preload(user, profile: [:icon, :image], character: [:peered], settings: [])
 
     # user = repo().maybe_preload(user, assocs)
     Bonfire.Common.Utils.maybe_apply(
@@ -1418,7 +1449,19 @@ defmodule Bonfire.Me.Users do
   def count(show \\ :local), do: repo().one(Queries.count(show))
 
   def maybe_count(show \\ :local) do
-    if Settings.get([__MODULE__, :public_count], true, :instance),
+    if Settings.declare_and_get(
+         [
+           category: :registration,
+           # worded positively: the row it replaces was an inverted "Hide the number of total users" checkbox
+           name: l("Show the number of members"),
+           scopes: [:instance],
+           access: [read: :edit],
+           type: :boolean
+         ],
+         [Bonfire.Me.Users, :public_count],
+         true,
+         :instance
+       ),
       do: count(show)
   end
 

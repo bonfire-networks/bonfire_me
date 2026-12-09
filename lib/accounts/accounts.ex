@@ -27,6 +27,11 @@ defmodule Bonfire.Me.Accounts do
   alias Ecto.Changeset
   alias Needle.Changesets
 
+  Settings.declare_settings_category(:registration,
+    name: l("Registration & members"),
+    description: l("Who can sign up, and what others can see about this instance's members.")
+  )
+
   @doc """
   Returns the current account by its ID or nil if the ID is nil.
 
@@ -1034,7 +1039,20 @@ defmodule Bonfire.Me.Accounts do
   def instance_is_invite_only? do
     # allowed domains or trusted sign-in services also close open signups (hiding the sign-up buttons): passwordless only hides the signup form, but the classic /signup endpoint stays open unless invite-only gates it. `allow_signup?/1` checks those credentials first, so qualifying signups still go through.
     signup_credentials_active?() or
-      (Config.env() != :test and Config.get(:invite_only, true))
+      (Config.env() != :test and
+         Config.declare_and_get(
+           [
+             category: :registration,
+             name: l("Invite-only instance"),
+             description: l("Only people with a valid invite link can sign up to this instance."),
+             scopes: [:instance],
+             # moderators see the configuration rows they can't change
+             access: [read: :edit],
+             type: :boolean
+           ],
+           [:invite_only],
+           true
+         ))
   end
 
   @doc "The instance's allowed email domains for signup (an instance setting). Empty means no restriction. Values are normalized (downcased, leading `@` dropped) where they are set, not on read."
