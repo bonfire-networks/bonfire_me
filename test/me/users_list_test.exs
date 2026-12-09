@@ -16,4 +16,16 @@ defmodule Bonfire.Me.Users.ListTest do
     assert %{character: character} = Enum.find(Users.list(current_user: me), &(&1.id == me.id))
     assert Ecto.assoc_loaded?(character.peered)
   end
+
+  test "a local user that has no profile row is listed" do
+    me = fake_user!()
+    no_profile = fake_user!()
+
+    import Ecto.Query, only: [from: 2]
+    repo().delete_all(from(p in Bonfire.Data.Social.Profile, where: p.id == ^no_profile.id))
+
+    ids = Users.list(current_user: me) |> Enum.map(& &1.id)
+    assert me.id in ids
+    assert no_profile.id in ids
+  end
 end

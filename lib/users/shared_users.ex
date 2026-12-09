@@ -465,7 +465,8 @@ if Code.ensure_loaded?(Bonfire.Data.SharedUser) do
 
     def by_username_and_account_query(username, account) do
       from(u in User,
-        join: p in assoc(u, :profile),
+        # left: a user with no profile row is still listed in the switcher, so it can be switched to
+        left_join: p in assoc(u, :profile),
         left_join: ic in assoc(p, :icon),
         join: c in assoc(u, :character),
         join: a in assoc(u, :accounted),
