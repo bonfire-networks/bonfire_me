@@ -227,7 +227,7 @@ defmodule Bonfire.Me.Users do
     if module = maybe_module(Bonfire.Me.SharedUsers) do
       module.by_account(account, opts)
     else
-      do_by_account(account, opts)
+      own_by_account(account, opts)
     end
   end
 
@@ -236,7 +236,8 @@ defmodule Bonfire.Me.Users do
     |> check_active!()
   end
 
-  defp do_by_account(account_id, opts),
+  @doc "The profiles the account owns, without ones shared with it (`Bonfire.Me.SharedUsers`), eg. for an account-wide `undiscoverable` setting."
+  def own_by_account(account_id, opts \\ []),
     do: Queries.by_account(account_id, opts) |> repo().many()
 
   def ids_by_account(account_id, opts \\ []),
@@ -353,7 +354,8 @@ defmodule Bonfire.Me.Users do
              name: l("Maximum number of users per account"),
              scopes: [:instance],
              access: [read: :edit],
-             type: :integer
+             type: :integer,
+             min: 1
            ],
            [Bonfire.Me.Users, :max_per_account],
            6
