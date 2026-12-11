@@ -109,7 +109,12 @@ defmodule Bonfire.Me.Users.UndiscoverableScopeTest do
       account = Fake.fake_account!()
       first = Fake.fake_user!(account)
       second = Fake.fake_user!(account)
-      %{account: account, first: with_account(first, account), second: with_account(second, account)}
+
+      %{
+        account: account,
+        first: with_account(first, account),
+        second: with_account(second, account)
+      }
     end
 
     defp put_account_scope(value, user),
@@ -120,7 +125,10 @@ defmodule Bonfire.Me.Users.UndiscoverableScopeTest do
           current_account: user.account
         )
 
-    test "makes each of the account's own profiles undiscoverable", %{first: first, second: second} do
+    test "makes each of the account's own profiles undiscoverable", %{
+      first: first,
+      second: second
+    } do
       # the positive first
       assert listed?(first, current_user: nil)
       assert listed?(second, current_user: nil)

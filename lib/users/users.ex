@@ -1464,7 +1464,7 @@ defmodule Bonfire.Me.Users do
          true,
          :instance
        ),
-      do: count(show)
+       do: count(show)
   end
 
   def is_first_user? do
