@@ -17,6 +17,42 @@ defmodule Bonfire.Me.Users.ListTest do
     assert Ecto.assoc_loaded?(character.peered)
   end
 
+  describe "Queries.shared/2" do
+    alias Bonfire.Me.Users.Queries
+
+    test "narrows a users query to the shared users, or to the users that are not shared" do
+      me = fake_user!()
+
+      org =
+        fake_user!(fake_account!(), %{}, shared_user_label: "Some org", current_user: me)
+
+      ids = fn shared? ->
+        Queries.list(:local) |> Queries.shared(shared?) |> repo().all() |> Enum.map(& &1.id)
+      end
+
+      assert org.id in ids.(true), "control: the shared user is found"
+      assert me.id in ids.(false), "control: the user that is not shared is found"
+      refute me.id in ids.(true)
+      refute org.id in ids.(false)
+    end
+
+    test "composes with the boundaried listing" do
+      me = fake_user!()
+
+      org =
+        fake_user!(fake_account!(), %{}, shared_user_label: "Some org", current_user: me)
+
+      listed =
+        Users.list_boundarised_query(current_user: me)
+        |> Queries.shared(true)
+        |> repo().all()
+        |> Enum.map(& &1.id)
+
+      assert org.id in listed
+      refute me.id in listed
+    end
+  end
+
   test "a local user that has no profile row is listed" do
     me = fake_user!()
     no_profile = fake_user!()

@@ -517,6 +517,17 @@ defmodule Bonfire.Me.Users.Queries do
     )
   end
 
+  @doc "Narrows a users query to the shared users (the ones that organisations and teams are) when `shared?` is `true`, or to the users that are not shared when it is `false`."
+  def shared(query, shared?) when is_boolean(shared?) do
+    query = reusable_join(query, :left, [user: u], su in assoc(u, :shared_user), as: :shared_user)
+
+    if shared? do
+      where(query, [shared_user: su], not is_nil(su.id))
+    else
+      where(query, [shared_user: su], is_nil(su.id))
+    end
+  end
+
   def join_peered(q) do
     q
     |> reusable_join(:left, [u], character in assoc(u, :character), as: :character)
