@@ -1055,9 +1055,25 @@ defmodule Bonfire.Me.Accounts do
          ))
   end
 
-  @doc "The instance's allowed email domains for signup (an instance setting). Empty means no restriction. Values are normalized (downcased, leading `@` dropped) where they are set, not on read."
+  @doc "The instance's allowed email domains for signup (an instance setting). Empty means no restriction. Normalised on write by the declared type `{:list, :domain}` (downcased, no leading `@`), so `email_on_allowed_domain?/1` matches however a domain was typed."
   def allowed_email_domains do
-    Config.get([__MODULE__, :allowed_email_domains], []) |> List.wrap()
+    Config.declare_and_get(
+      [
+        category: :registration,
+        name: l("Restrict signups to email domains"),
+        description:
+          l(
+            "Only people whose email address is on one of these domains can create an account. Leave empty to allow any email."
+          ),
+        scopes: [:instance],
+        # moderators see the configuration rows they can't change
+        access: [read: :edit],
+        type: {:list, :domain}
+      ],
+      [Bonfire.Me.Accounts, :allowed_email_domains],
+      []
+    )
+    |> List.wrap()
   end
 
   @doc "Whether the email-domain signup gate is on (any allowed domains are configured)."
