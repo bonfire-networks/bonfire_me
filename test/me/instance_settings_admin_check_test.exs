@@ -96,7 +96,7 @@ defmodule Bonfire.Me.InstanceSettingsAdminCheckTest do
     assert {:ok, _} = Settings.put(@key, true, scope: :user, current_user: unloaded_non_admin)
   end
 
-  # a user in a circle granted `verb` on the instance permission list, as a custom instance role is (`team-docs/plans/instance-settings-access-stage-1.md`)
+  # a user in a circle granted `verb` on the instance permission list, as a custom instance role is
   defp with_instance_verb(verb) do
     account = Fake.fake_account!()
     user = Fake.instance_role!(Fake.fake_user!(account), verb)

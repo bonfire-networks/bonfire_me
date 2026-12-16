@@ -29,7 +29,9 @@ defmodule Bonfire.Me.Accounts do
 
   Settings.declare_settings_category(:registration,
     name: l("Registration & members"),
-    description: l("Who can sign up, and what others can see about this instance's members.")
+    description: l("Who can sign up, and what others can see about this instance's members."),
+    parent: :members_section,
+    order: 1
   )
 
   @doc """
