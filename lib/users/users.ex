@@ -342,31 +342,55 @@ defmodule Bonfire.Me.Users do
   end
 
   @doc """
-  Throws if `account` is already at its `max_per_account` cap of user profiles, unless `opts[:skip_max_per_account]` is set. Returns the list of the account's existing user ids (so callers can reuse it, e.g. for `check_active!`).
+  Throws if `account` is already at its `max_per_account` cap of user profiles, unless `opts[:skip_max_per_account]` is set or `can_exceed_max_per_account?/2` says the account may have more (pass `current_user:` and `account_users:` in `opts` for it). Returns the list of the account's existing user ids (so callers can reuse it, e.g. for `check_active!`).
   """
   def check_max_per_account!(account, opts \\ []) do
     existing_users_for_account = ids_by_account(account)
 
     if !opts[:skip_max_per_account] and
-         Config.declare_and_get(
-           [
-             category: :registration,
-             name: l("Maximum number of users per account"),
-             scopes: [:instance],
-             access: [read: :edit],
-             type: :integer,
-             min: 1
-           ],
-           [Bonfire.Me.Users, :max_per_account],
-           6
-         ) <=
-           length(existing_users_for_account),
+         max_per_account() <= length(existing_users_for_account) and
+         !can_exceed_max_per_account?(account, opts),
        do:
          throw(
            "You have reached the maximum number of user profiles you can create. Please contact your instance admins."
          )
 
     existing_users_for_account
+  end
+
+  @doc """
+  Whether `account` may have more user profiles than `max_per_account`: when the account is an instance admin, or when one of its profiles may `:invite` on the instance (instance moderators may by default, and so may anyone with a custom instance role that grants it). The signed-in profile (`opts[:current_user]`) is checked before the account's other profiles.
+
+  It costs one query for the admin flag when `account` doesn't have `instance_admin` loaded, then one `can?` check per profile in the worst case, so ask only when the account is at its cap, as `check_max_per_account!/2` does. Pass the account's profiles as `opts[:account_users]` when they are already loaded, else they are fetched. It does not cover other reasons to skip the cap (eg. an admin moving a profile into someone else's account): for those pass `skip_max_per_account: true` to `check_max_per_account!/2`.
+  """
+  def can_exceed_max_per_account?(account, opts \\ []) do
+    current_user = current_user(opts)
+
+    Accounts.is_admin!(account) == true or
+      can_invite_on_instance?(current_user) or
+      (opts[:account_users] || by_account(account))
+      |> Enum.reject(&(id(&1) == id(current_user)))
+      |> Enum.any?(&can_invite_on_instance?/1)
+  end
+
+  defp can_invite_on_instance?(nil), do: false
+
+  defp can_invite_on_instance?(user),
+    do: Bonfire.Boundaries.can?(user, :invite, :instance) == true
+
+  defp max_per_account do
+    Config.declare_and_get(
+      [
+        category: :registration,
+        name: l("Maximum number of users per account"),
+        scopes: [:instance],
+        access: [read: :edit],
+        type: :integer,
+        min: 1
+      ],
+      [Bonfire.Me.Users, :max_per_account],
+      4
+    )
   end
 
   @doc """
@@ -585,8 +609,10 @@ defmodule Bonfire.Me.Users do
   end
 
   def create(params, extra) when not is_struct(params) do
-    changeset(:create, params, extra)
-    |> create()
+    # an error (eg. no account) is returned as is: passed back to `create/2` it would build a changeset from the error tuple, forever
+    with %Changeset{} = changeset <- changeset(:create, params, extra) do
+      create(changeset)
+    end
   end
 
   defp after_creation(%{} = user, make_admin?, opts) do
@@ -1222,14 +1248,14 @@ defmodule Bonfire.Me.Users do
   @spec changeset(
           name :: changeset_name,
           params :: map,
-          extra :: Account.t() | :remote | :no_account
+          extra :: Account.t() | %{current_account: Account.t()} | :remote | :no_account
         ) :: Changeset.t()
 
   @spec changeset(
           name :: changeset_name,
           user :: User.t(),
           params :: map,
-          extra :: Account.t() | :remote | :no_account
+          extra :: Account.t() | %{current_account: Account.t()} | :remote | :no_account
         ) :: Changeset.t()
 
   def changeset(name, user \\ %User{}, params, extra)
@@ -1246,32 +1272,12 @@ defmodule Bonfire.Me.Users do
     )
   end
 
-  def changeset(:create, user, params, %Account{} = account) do
-    # check that we can still create more users for this account
-    existing_users_for_account = check_max_per_account!(account)
+  def changeset(:create, user, params, %Account{} = account),
+    do: create_changeset(user, params, account, [])
 
-    # check that none of the account's users have been disabled by instance admin - FIXME: can we do it without querying the full list of users?
-    check_active!(existing_users_for_account)
-
-    params
-    # |> debug("params")
-    |> User.changeset(user, ...)
-    # |> debug("initial cs")
-    |> Changesets.put_assoc!(:accounted, %{account_id: account.id})
-    |> Changesets.put_assoc!(:encircles, [
-      %{circle_id: Circles.get_id!(:local)}
-    ])
-    |> Changesets.put_assoc!(:character, %{})
-    |> Changesets.cast_assoc(:character,
-      required: true,
-      with: &Characters.changeset/2
-    )
-    |> Changeset.cast_assoc(:profile,
-      required: true,
-      with: &Profiles.changeset(&1, &2, local: true)
-    )
-    |> debug("full cs")
-  end
+  # a context (eg. conn or socket assigns) with the signed-in profile, whose permissions may lift the account's `max_per_account` cap
+  def changeset(:create, user, params, %{current_account: %Account{} = account} = context),
+    do: create_changeset(user, params, account, current_user: current_user(context))
 
   # a local user that belongs to no account, such as the instance's federation bot: nobody signs in as it
   def changeset(:create, user, params, :no_account) do
@@ -1358,6 +1364,33 @@ defmodule Bonfire.Me.Users do
     )
 
     # |> debug("users update changeset")
+  end
+
+  defp create_changeset(user, params, %Account{} = account, opts) do
+    # check that we can still create more users for this account
+    existing_users_for_account = check_max_per_account!(account, opts)
+
+    # check that none of the account's users have been disabled by instance admin - FIXME: can we do it without querying the full list of users?
+    check_active!(existing_users_for_account)
+
+    params
+    # |> debug("params")
+    |> User.changeset(user, ...)
+    # |> debug("initial cs")
+    |> Changesets.put_assoc!(:accounted, %{account_id: account.id})
+    |> Changesets.put_assoc!(:encircles, [
+      %{circle_id: Circles.get_id!(:local)}
+    ])
+    |> Changesets.put_assoc!(:character, %{})
+    |> Changesets.cast_assoc(:character,
+      required: true,
+      with: &Characters.changeset/2
+    )
+    |> Changeset.cast_assoc(:profile,
+      required: true,
+      with: &Profiles.changeset(&1, &2, local: true)
+    )
+    |> debug("full cs")
   end
 
   # defp put_character(changeset) do

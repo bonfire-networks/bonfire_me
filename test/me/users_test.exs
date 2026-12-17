@@ -190,6 +190,57 @@ defmodule Bonfire.Me.UsersTest do
     Process.delete([:bonfire_me, Bonfire.Me.Users, :max_per_account])
   end
 
+  describe "max_per_account for admins and those who may :invite" do
+    setup do
+      Process.put([:bonfire_me, Bonfire.Me.Users, :max_per_account], 1)
+      on_exit(fn -> Process.delete([:bonfire_me, Bonfire.Me.Users, :max_per_account]) end)
+
+      assert {:ok, account} = Accounts.signup(signup_form())
+      assert {:ok, user} = Users.create(create_user_form(), account)
+      {:ok, account: account, user: user}
+    end
+
+    test "an admin account can create past the cap", %{account: account, user: user} do
+      assert {:ok, _} = Users.make_admin(user, skip_boundary_check: true)
+      account = Account |> repo().get!(account.id) |> repo().preload(:instance_admin)
+
+      assert {:ok, _} = Users.create(create_user_form(), account)
+    end
+
+    test "a signed-in moderator can create past the cap", %{account: account, user: user} do
+      Fake.instance_moderator!(user)
+
+      assert {:ok, _} =
+               Users.create(create_user_form(), %{current_account: account, current_user: user})
+    end
+
+    test "a moderator profile on the account lifts the cap when nobody is signed in", %{
+      account: account,
+      user: user
+    } do
+      Fake.instance_moderator!(user)
+
+      assert {:ok, _} =
+               Users.create(create_user_form(), %{current_account: account, current_user: nil})
+    end
+
+    test "a custom instance role with :invite can create past the cap", %{
+      account: account,
+      user: user
+    } do
+      Fake.instance_role!(user, :invite)
+
+      assert {:ok, _} =
+               Users.create(create_user_form(), %{current_account: account, current_user: user})
+    end
+
+    test "a plain profile is still capped when signed in", %{account: account, user: user} do
+      assert catch_throw(
+               Users.create(create_user_form(), %{current_account: account, current_user: user})
+             )
+    end
+  end
+
   test "fetching by username" do
     assert {:ok, account} = Accounts.signup(signup_form())
     attrs = create_user_form()
