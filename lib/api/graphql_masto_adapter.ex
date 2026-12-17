@@ -270,7 +270,8 @@ if Application.compile_env(:bonfire_api_graphql, :modularity) != :disabled do
         vars =
           case conn.params["min_id"] || conn.params["since_id"] do
             before when is_binary(before) and before != "" ->
-              %{"last" => limit, "before" => before}
+              param = if conn.params["min_id"], do: "min_id", else: "since_id"
+              %{"last" => limit, "before" => PaginationHelpers.cursor!(param, before)}
 
             _ ->
               PaginationHelpers.maybe_add_cursor(
