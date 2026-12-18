@@ -193,7 +193,6 @@ defmodule Bonfire.Me.UsersTest do
   describe "max_per_account for admins and those who may :invite" do
     setup do
       Process.put([:bonfire_me, Bonfire.Me.Users, :max_per_account], 1)
-      on_exit(fn -> Process.delete([:bonfire_me, Bonfire.Me.Users, :max_per_account]) end)
 
       assert {:ok, account} = Accounts.signup(signup_form())
       assert {:ok, user} = Users.create(create_user_form(), account)
@@ -318,7 +317,6 @@ defmodule Bonfire.Me.UsersTest do
   test "first user is automatically promoted to admin" do
     # first user is automatically admin (but not in test env), so we change env for the sake of the test
     Process.put([:bonfire, :env], :prod)
-    on_exit(fn -> Process.delete([:bonfire, :env]) end)
 
     # explicitly set is_first_account? to bypass the count check which can be affected by other async tests
     assert {:ok, account} = Accounts.signup(signup_form(), is_first_account?: true)
@@ -390,7 +388,6 @@ defmodule Bonfire.Me.UsersTest do
 
     test "enforces the target account's max_per_account by default" do
       Process.put([:bonfire_me, Bonfire.Me.Users, :max_per_account], 1)
-      on_exit(fn -> Process.delete([:bonfire_me, Bonfire.Me.Users, :max_per_account]) end)
 
       assert {:ok, account_a} = Accounts.signup(signup_form())
       assert {:ok, account_b} = Accounts.signup(signup_form())
@@ -440,7 +437,6 @@ defmodule Bonfire.Me.UsersTest do
 
     test "bypasses max_per_account when skip_max_per_account is passed (admin override)" do
       Process.put([:bonfire_me, Bonfire.Me.Users, :max_per_account], 1)
-      on_exit(fn -> Process.delete([:bonfire_me, Bonfire.Me.Users, :max_per_account]) end)
 
       assert {:ok, account_a} = Accounts.signup(signup_form())
       assert {:ok, account_b} = Accounts.signup(signup_form())
