@@ -835,10 +835,10 @@ defmodule Bonfire.Me.Users do
   @doc """
   The instance's moderators that `viewer` (a user, a context, or `nil` for a visitor) may see, as the instance chose in `[Bonfire.Me.Users, :show_moderators_to]`: `:guests` (everyone, the default), `:users` (signed-in people only) or `:nobody`.
 
-  Use this, not `list_declared_moderators/1`, wherever the list is shown to someone, including in APIs.
+  Use this, not `list_declared_moderators/1`, wherever the list is shown to someone, including in APIs. `opts` go to `list_declared_moderators/1`, eg. the cache options.
   """
-  def list_visible_moderators(viewer) do
-    if moderators_visible?(viewer), do: List.wrap(list_declared_moderators()), else: []
+  def list_visible_moderators(viewer, opts \\ []) do
+    if moderators_visible?(viewer), do: List.wrap(list_declared_moderators(opts)), else: []
   end
 
   @doc "Whether `viewer` may see who moderates the instance. See `list_visible_moderators/1`."
