@@ -1659,7 +1659,10 @@ defmodule Bonfire.Me.Users do
   # The bot belongs to no account (nobody signs in as it), so it never takes the first account or first user slot a real first signup needs, and is never made an admin.
   defp create_service_character(service_character_username, data) do
     attrs =
-      Enum.into(data, %{name: service_character_username, username: service_character_username})
+      Enum.into(data, %{
+        name: service_character_username,
+        username: free_service_handle(service_character_username)
+      })
 
     params =
       %{
@@ -1679,5 +1682,18 @@ defmodule Bonfire.Me.Users do
     else
       other -> error(other, "Could not create the service character")
     end
+  end
+
+  @service_handle_suffixes 2..20
+
+  # The bot's handle, or, when someone already has it (eg. a person called `Instance_Bot`), the first free one of `<handle>_2`, `<handle>_3`…, so the bot is made whatever handles people have. When none is free it gives the handle back unchanged, and creating the bot returns the error.
+  defp free_service_handle(handle) do
+    base = Characters.clean_username(handle)
+
+    Enum.find(
+      [base | Enum.map(@service_handle_suffixes, &handle_with_suffix(base, &1))],
+      base,
+      &Characters.username_available?/1
+    )
   end
 end

@@ -508,11 +508,12 @@ defmodule Bonfire.Me.Users.Queries do
       left_join: ia in assoc(u, :instance_admin),
       #  TODO: in config
       where:
-        u.id not in ^[
-          maybe_apply(Bonfire.Federate.ActivityPub.AdapterUtils, :service_character_id, [],
-            fallback_return: nil
-          )
-        ],
+        u.id not in ^maybe_apply(
+          Bonfire.Federate.ActivityPub.AdapterUtils,
+          :service_character_ids,
+          [],
+          fallback_return: []
+        ),
       preload: [instance_admin: ia, character: c, profile: {p, [icon: ic]}]
     )
   end
