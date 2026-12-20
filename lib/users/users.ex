@@ -510,6 +510,38 @@ defmodule Bonfire.Me.Users do
   def list_admins(opts \\ []), do: repo().many(Queries.admins(opts))
 
   @doc """
+  Emails each admin at their account's address, for what whoever runs the instance has to know (eg. a system alert, a failed payment job). Not the instance's sender address (`MAIL_FROM`), which is often a mailbox nobody reads. Returns the addresses emailed, so `[]` when no admin has an email address.
+
+  Opts: `html_body`, added to the plain text one.
+
+  Limits: it reads the admins from the database, so it raises when the database can't be reached (eg. a full disk); a caller that must still be heard then needs its own fallback, as `Bonfire.Common.Telemetry.SystemMonitor.send_alert/2` has. It sends one email per admin, in the calling process, so a caller that mustn't wait should call it from a task. An admin's account with no email address (eg. made from the console) is skipped, with a warning.
+
+      iex> Bonfire.Me.Users.email_admins("Something needs an admin", "What happened")
+      ["admin@example.local"]
+  """
+  def email_admins(subject, text_body, opts \\ []) do
+    email =
+      Bonfire.Mailer.new()
+      |> Bonfire.Mailer.subject(subject)
+      |> Bonfire.Mailer.text_body(text_body)
+      |> then(&if(html = opts[:html_body], do: Bonfire.Mailer.html_body(&1, html), else: &1))
+
+    list_admins()
+    |> repo().maybe_preload(accounted: [account: :email])
+    |> Enum.flat_map(fn admin ->
+      case e(admin, :accounted, :account, :email, :email_address, nil) do
+        nil ->
+          warn(admin.id, "admin with no email address, not emailed: #{subject}")
+          []
+
+        address ->
+          Bonfire.Mailer.send_now(email, address)
+          [address]
+      end
+    end)
+  end
+
+  @doc """
   Lists the instance's moderators: the members of the mod circle. `make_admin/1` adds the admin circle only, so an admin is not a moderator unless added to it. An instance with no moderator (every one, until someone is added) has its admins stand in, so that what is sent to its moderators reaches someone. `opts` are those of `list_admins/1`, for that case.
 
   ## Examples
