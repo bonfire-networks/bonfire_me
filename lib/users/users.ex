@@ -882,6 +882,55 @@ defmodule Bonfire.Me.Users do
     end
   end
 
+  @doc """
+  Whether `context` (a socket, assigns or an API context) may see a directory shown to `show_to`, the value of `[Bonfire.UI.Me.UsersDirectoryLive, :show_to]`, which the users directory, the known instances page and `/api/v1/instance/peers` follow.
+
+  Returns `:ok`, or why not: `:disabled` (`:nobody`, or unset, ie. `nil` or `false`, for anyone but an admin), `:needs_login` (a visitor, for `:users` or `:admins`) or `:unauthorized` (a signed-in non-admin, for `:admins`). Each caller decides what an unset value means to it, and how to refuse.
+
+  ## Examples
+
+      iex> Bonfire.Me.Users.directory_access(:guests, %{})
+      :ok
+
+      iex> Bonfire.Me.Users.directory_access(:nobody, %{})
+      :disabled
+  """
+  def directory_access(show_to, context) do
+    signed_in? = not is_nil(current_user(context) || current_account_id(context))
+
+    case show_to do
+      :guests ->
+        :ok
+
+      :nobody ->
+        :disabled
+
+      unset when unset in [nil, false] ->
+        if directory_admin?(context), do: :ok, else: :disabled
+
+      _ when not signed_in? ->
+        :needs_login
+
+      :admins ->
+        if directory_admin?(context), do: :ok, else: :unauthorized
+
+      # `:users`, and any other stored value
+      _ ->
+        :ok
+    end
+  end
+
+  # the current-user query doesn't load `:instance_admin`, which `is_admin?/1` reads as false when unloaded
+  defp directory_admin?(context) do
+    case current_account(context) || current_account(current_user(context)) do
+      %Account{} = account ->
+        Accounts.is_admin?(repo().maybe_preload(account, :instance_admin)) == true
+
+      _ ->
+        false
+    end
+  end
+
   # an instance setting, so read from config, where instance settings are mirrored
   defp show_moderators_to do
     case Config.declare_and_get(
