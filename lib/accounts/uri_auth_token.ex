@@ -79,8 +79,13 @@ defmodule Bonfire.Me.Auth.URIAuthToken do
     feed = feed_name(feed)
     now = issued_at()
 
+    # by ID, so read from the database: this whole map is stored again, so one from an older copy of the user would undo another feed's reset
     revoked =
-      Settings.get([:bonfire_me, :uri_auth_tokens, :revoked_before], %{}, current_user: user)
+      Settings.get([:bonfire_me, :uri_auth_tokens, :revoked_before], %{},
+        current_user_id: Bonfire.Common.Types.uid(user),
+        one_scope_only: true,
+        preload: true
+      )
       |> Map.new(fn {k, v} -> {to_string(k), v} end)
       |> Map.put(feed, now)
 
