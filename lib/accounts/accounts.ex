@@ -868,7 +868,7 @@ defmodule Bonfire.Me.Accounts do
   end
 
   @doc """
-  Changes the password for the current account.
+  Changes the password for the current account, and signs its users out of all their connected apps.
 
   ## Examples
 
@@ -913,11 +913,18 @@ defmodule Bonfire.Me.Accounts do
         opts
       ) do
     if cs.valid? and opts[:resetting_password] do
-      current_account
-      |> repo().preload(:credential)
-      |> Account.changeset(%{credential: Map.merge(params, %{"id" => id})})
-      |> Changeset.cast_assoc(:credential, required: true)
-      |> repo().update()
+      with {:ok, account} <-
+             current_account
+             |> repo().preload(:credential)
+             |> Account.changeset(%{credential: Map.merge(params, %{"id" => id})})
+             |> Changeset.cast_assoc(:credential, required: true)
+             |> repo().update() do
+        maybe_apply(Bonfire.OpenID.Provider.Tokens, :revoke_all_for_users, [
+          Bonfire.Me.Users.ids_by_account(id)
+        ])
+
+        {:ok, account}
+      end
     else
       # avoid checking out tx
       {:error, cs}
