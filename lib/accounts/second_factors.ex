@@ -74,7 +74,10 @@ defmodule Bonfire.Me.Accounts.SecondFactors do
   """
   def new_qrcode(opts \\ []) do
     if enabled?(),
-      do: Bonfire.Common.QRCode.svg(opts[:uri] || new_uri(opts[:secret]))
+      do:
+        Bonfire.Common.QRCode.svg(opts[:uri] || new_uri(opts[:secret]),
+          style: Bonfire.Common.QRCode.Plain
+        )
   end
 
   @doc """

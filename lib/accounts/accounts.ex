@@ -291,6 +291,8 @@ defmodule Bonfire.Me.Accounts do
   def signup(params_or_changeset, opts \\ [])
 
   def signup(params, opts) when not is_struct(params) do
+    opts = opts |> to_options() |> drop_dead_invite()
+
     signup_email =
       case params do
         %{email: %{email_address: email}} when is_binary(email) -> email
@@ -366,10 +368,11 @@ defmodule Bonfire.Me.Accounts do
       })
       # |> debug("changeset")
       |> repo().insert()
+      # in the same transaction, so that no account is left behind when the invite's last use has just gone
+      ~> maybe_redeem_invite(opts)
     end)
     |> debug("attempted to insert account")
     |> resolve_existing_signup(opts)
-    ~> maybe_redeem_invite(opts)
     ~> maybe_send_confirm_email(opts)
   end
 
@@ -1207,26 +1210,44 @@ defmodule Bonfire.Me.Accounts do
     end
   end
 
+  @doc "Whether an invite (or its id) lets someone sign up to an invite-only instance. A link to a group or event does only if it also invites to the instance."
   def redeemable_invite?(nil), do: false
 
   def redeemable_invite?(invite) do
     module = maybe_module(Bonfire.Invite.Links)
 
     if not is_nil(module) and invite do
-      module.redeemable?(invite)
+      module.allows_signup?(invite)
     else
       false
     end
   end
 
+  @doc "Takes a use of the invite link signed up with, if there is one: `{:ok, data}`, or an error changeset if it doesn't work any more."
   def maybe_redeem_invite(data, opts) do
     module = maybe_module(Bonfire.Invite.Links, opts)
 
-    if not is_nil(module) do
-      module.redeem(opts[:invite])
+    if not is_nil(module) and invite_link?(opts[:invite]) do
+      case module.take_use(opts[:invite]) do
+        {:ok, _} -> {:ok, data}
+        _ -> {:error, invite_error_changeset()}
+      end
+    else
+      {:ok, data}
     end
+  end
 
-    data
+  # not the special key, which is no link
+  defp invite_link?(invite), do: is_struct(invite) or Types.is_uid?(invite)
+
+  # signing up with a link that doesn't work is signing up without one, which an open instance allows
+  defp drop_dead_invite(opts) do
+    invite = opts[:invite]
+
+    if invite_link?(invite) and
+         maybe_apply(Bonfire.Invite.Links, :redeemable?, [invite], fallback_return: false) != true,
+       do: Keyword.delete(opts, :invite),
+       else: opts
   end
 
   defp invite_error_changeset do
