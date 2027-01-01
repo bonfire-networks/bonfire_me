@@ -116,6 +116,15 @@ defmodule Bonfire.Me.MailsTest do
       refute Mails.log_link?()
     end
 
+    test "is false when mail goes through the instance's own SMTP server, which uses the same adapter as sending directly" do
+      Process.put([:bonfire, :env], :prod)
+      Process.put([:bonfire_mailer, Bonfire.Mailer.Swoosh, :adapter], Swoosh.Adapters.Mua)
+      Process.put([:bonfire_mailer, Bonfire.Mailer.Swoosh, :relay], "smtp.example.org")
+
+      refute Bonfire.Mailer.sending_directly?()
+      refute Mails.log_link?()
+    end
+
     test "is false in tests" do
       Process.put([:bonfire_mailer, Bonfire.Mailer.Swoosh, :adapter], Swoosh.Adapters.Mua)
 
@@ -137,6 +146,15 @@ defmodule Bonfire.Me.MailsTest do
         assert log =~ @token == unquote(logged?)
       end
     end
+  end
+
+  test "test_email/0 renders both bodies and links to the instance" do
+    email = Mails.test_email()
+
+    assert email.subject =~ "Test email"
+    assert email.html_body =~ "<!doctype html"
+    assert email.html_body =~ Bonfire.Common.URIs.base_url()
+    assert email.text_body =~ Bonfire.Common.URIs.base_url()
   end
 
   describe "registration_hint/1" do

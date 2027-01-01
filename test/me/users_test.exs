@@ -318,6 +318,14 @@ defmodule Bonfire.Me.UsersTest do
     # first user is automatically admin (but not in test env), so we change env for the sake of the test
     Process.put([:bonfire, :env], :prod)
 
+    # a first user marks the instance as new, and instance settings are mirrored in the global Application env, which the sandbox doesn't roll back
+    on_exit(fn ->
+      [otp_app | keys] = Bonfire.Common.Config.keys_tree([:ui, :instance_setup, :started])
+
+      if Bonfire.Common.Config.get([:ui, :instance_setup, :started]) != nil,
+        do: Bonfire.Common.Config.delete(keys, otp_app)
+    end)
+
     # explicitly set is_first_account? to bypass the count check which can be affected by other async tests
     assert {:ok, account} = Accounts.signup(signup_form(), is_first_account?: true)
     assert Accounts.is_admin?(account)

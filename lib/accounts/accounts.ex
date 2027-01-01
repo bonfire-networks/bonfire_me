@@ -123,6 +123,10 @@ defmodule Bonfire.Me.Accounts do
     end
   end
 
+  @doc "The email address of an account, loaded if it isn't yet, or `nil` if there is none."
+  def email_address(account),
+    do: account |> repo().maybe_preload(:email) |> e(:email, :email_address, nil)
+
   @doc """
   Where a sign-in link for what someone typed in the login field goes: an email (or blank) input is returned as typed, whether or not it has an account, so the link request still answers the same for everyone and the email format check still applies; a (`@`-optional) local username resolves to its account's email, or `nil` if there is none. Never show the result to the person who typed a username, since it would reveal that account's email.
   """
@@ -134,11 +138,8 @@ defmodule Bonfire.Me.Accounts do
       trimmed
     else
       case by_id_or_username(trimmed) do
-        {%{} = account, _user} ->
-          e(repo().maybe_preload(account, :email), :email, :email_address, nil)
-
-        _ ->
-          nil
+        {%{} = account, _user} -> email_address(account)
+        _ -> nil
       end
     end
   end

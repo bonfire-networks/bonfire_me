@@ -178,4 +178,13 @@ defmodule Bonfire.Me.InstanceModeratorsTest do
     assert moderator.id in all
     assert Enum.count(all, &(&1 == both.id)) == 1
   end
+
+  test "the instance is a shared responsibility once two people look after it, not one with two profiles" do
+    account = Fake.fake_account!()
+    for _ <- 1..2, do: Fake.instance_moderator!(Fake.fake_user!(account))
+    refute Users.shared_responsibility?()
+
+    Fake.instance_moderator!(Fake.fake_user!())
+    assert Users.shared_responsibility?()
+  end
 end

@@ -320,6 +320,31 @@ defmodule Bonfire.Me.Mails do
     |> mjmlify_html()
   end
 
+  @doc """
+  Builds the email an admin sends themselves to check that this instance can send email. Uses the template of the confirmation email, as that is the one new people need to receive.
+  """
+  def test_email do
+    app_name = Bonfire.Mailer.app_name()
+
+    new()
+    |> subject("#{app_name} - #{l("Test email")}")
+    |> render_body(
+      :confirm_action,
+      Map.merge(branding_assigns(), %{
+        app_name: app_name,
+        heading: l("Email works"),
+        intro:
+          l("%{app_name} can send email, so new people can confirm their address and join.",
+            app_name: app_name
+          ),
+        cta: l("Open %{app_name}", app_name: app_name),
+        confirm_url: Bonfire.Common.URIs.base_url(),
+        disclaimer: l("If you didn't ask for this test, you can safely ignore this email.")
+      })
+    )
+    |> mjmlify_html()
+  end
+
   # Append the given params as a query string, keeping only present binary values
   # and URL-encoding them. `go` (the intended post-auth destination) and
   # `redirect_uri` (mobile deep-link) ride along in the confirm/login link.

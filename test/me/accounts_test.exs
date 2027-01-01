@@ -476,6 +476,15 @@ defmodule Bonfire.Me.AccountsTest do
     end
   end
 
+  test "email_address/1 loads the address when the account comes without it" do
+    account = Fake.fake_account!()
+    address = account.email.email_address
+
+    assert Accounts.email_address(account) == address
+    assert Accounts.email_address(repo().get!(Bonfire.Data.Identity.Account, account.id)) == address
+    assert Accounts.email_address(nil) == nil
+  end
+
   test "deletion works" do
     Oban.Testing.with_testing_mode(:inline, fn ->
       assert {:ok, account} = Accounts.signup(signup_form())

@@ -574,6 +574,14 @@ defmodule Bonfire.Me.Users do
       list_admins(Keyword.put(opts, :exclude_ids, Bonfire.Common.Types.uids(moderators)))
   end
 
+  @doc "Whether more than one person looks after the instance, as admin or moderator. Counted by account, as one person can have several profiles."
+  def shared_responsibility? do
+    list_admins_and_moderators()
+    |> repo().maybe_preload(:accounted)
+    |> Enum.uniq_by(&(e(&1, :accounted, :account_id, nil) || id(&1)))
+    |> length() > 1
+  end
+
   defp list_mod_circle_members,
     do:
       Bonfire.Boundaries.Circles.list_member_users(
@@ -690,7 +698,7 @@ defmodule Bonfire.Me.Users do
 
     result =
       if make_admin? do
-        do_make_admin(user, [])
+        make_founder(user, clean_opts[:shared_user_label])
         ~> after_mutation()
       else
         after_mutation(user)
@@ -703,6 +711,24 @@ defmodule Bonfire.Me.Users do
         |> Enum.each(fn {mod, fun, args} -> maybe_apply(mod, fun, [user | args]) end)
 
     result
+  end
+
+  # The instance's first user, whichever way they signed up (the web form, an app's own sign-up). A shared profile can't be made an admin: the founder's account is one already, from being the first to sign up.
+  defp make_founder(user, label) do
+    mark_instance_started()
+
+    if is_binary(label), do: {:ok, user}, else: do_make_admin(user, [])
+  end
+
+  # Remembers that this instance began when there was a setup page, so that it, and what follows from it, is never offered to instances that were running before. No person acts here, hence the skipped check: it only ever writes this one key.
+  defp mark_instance_started do
+    with {:error, error} <-
+           Bonfire.Common.Settings.put([:ui, :instance_setup, :started], true,
+             scope: :instance,
+             skip_boundary_check: true
+           ) do
+      error(error, "Could not remember that the instance setup started")
+    end
   end
 
   # `label` is nil for a personal profile (no-op) or a string (possibly empty, defaulted downstream) for an organisation. `init_shared_user` creates the `Bonfire.Data.SharedUser` mixin and records the creator (resolved from `opts`) as first co-manager; the mutated mixin is picked up by the `:shared_user` preload in `after_mutation`.
